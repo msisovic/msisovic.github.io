@@ -8,6 +8,10 @@ build:
   render: always
 ---
 
+*In this blog I show that linear attention doesn't solve the long-context bottleneck: there is a proven information-theoretic floor on the state size required to remember a given number of facts, meaning a constant-size state only works well up to some context length. On the other hand, by studying how performance degrades under token eviction, I show that real agentic coding rollouts are much more favorable to temporal compression (forgetting useless tokens/facts) than multi-key recall long-context benchmarks, which require remembering the whole state. This shows that both linear and softmax attention have a big limitation compared to the other method, which is why I argue that future methods will combine ideas from both.*
+
+---
+
 In a lot of recent work, linear attention is presented as solving the long-context compute and memory bottleneck of softmax attention, reducing them to constant factors:
 
 > "To address the increasing long-context compute limitations of softmax attention, several sub-quadratic recurrent operators have been developed."[^1]
