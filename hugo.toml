@@ -8,8 +8,7 @@ theme = 'PaperMod'
   defaultTheme = 'auto'
   ShowReadingTime = true
 
-  [params.author]
-    name = 'Marko Sisovic'
+  author = 'Marko Sisovic'
 
   [params.homeInfoParams]
     Title = "Hi, I'm Marko"
