@@ -37,7 +37,7 @@ On a synthetic task, like MQAR, a widely used task for evaluating linear attenti
 
 ## Memory Compression
 
-In real models though, the high-dimensional (`d_model`, `d_k`, `d_v`) vectors used for internal model representations of tokens are far from the lowest memory representation of each token, and thus we in practice rarely come down to the information-theoretical memory floor. Thus the question is by what constant factor do we compress the KV cache. We can see this in practice in Figure 2: state size for all models grows linearly with sequence length — only the constant factor changes.
+In real models though, the high-dimensional (`d_model`, `d_k`, `d_v`) vectors used for internal model representations of tokens are far from the lowest memory representation of each token, and thus we in practice rarely come down to the information-theoretical memory floor. Thus the question is by what constant factor do we compress the KV cache. We can see this in practice in Figure 2: state size for all models grows linearly with sequence length; only the constant factor changes.
 
 {{< figure src="assets/fig_oss_state_vs_ctx.png" alt="Persistent BF16 KV, indexer, and recurrent state size vs. context length (0 to 1M tokens, batch = 1) for recent open-weight models: GLM-5.4 (93.0 GiB), Ergo (64.1 GiB), Inkling (44.2 GiB), MiniMax-M4 (38.2 GiB), Kimi-K3.1-Pro (33.2 GiB), NemoChonk-Flash (15.0 GiB), DeepSeek-V4 Pro (9.6 GiB), and DeepSeek-V4.1 Flash (3.1 GiB)." caption="*Figure 2: Persistent state size (KV cache, sparse indexer keys, and recurrent state; BF16, batch = 1) vs. context length across recent open-weight models.*" align="center" >}}
 
