@@ -1,0 +1,28 @@
+<div id="img-lightbox" role="dialog" aria-modal="true" aria-label="Enlarged figure">
+  <img src="" alt="" />
+</div>
+<script>
+(function () {
+  var overlay = document.getElementById("img-lightbox");
+  if (!overlay) return;
+  var overlayImg = overlay.querySelector("img");
+
+  function close() {
+    overlay.classList.remove("open");
+  }
+
+  document.querySelectorAll(".post-content img").forEach(function (img) {
+    img.addEventListener("click", function (e) {
+      e.preventDefault();
+      overlayImg.src = img.currentSrc || img.src;
+      overlayImg.alt = img.alt || "";
+      overlay.classList.add("open");
+    });
+  });
+
+  overlay.addEventListener("click", close);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") close();
+  });
+})();
+</script>
