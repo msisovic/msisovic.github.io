@@ -18,7 +18,7 @@ In a lot of recent work, linear attention is presented as solving the long-conte
 
 > "While the current Transformer-based models deliver strong model quality, their quadratic compute and linear memory make inference expensive. This has spurred the development of sub-quadratic models with reduced linear compute and constant memory requirements."[^2]
 
-Yet in practice, the only layers linear attention has reliably replaced in today's models are the short-range sliding-window softmax layers. Take Muse Glimmer 1.5[^3] (30B dense, d = 6656), which uses a 3:1 ratio of local SWA to global attention layers, and Qwen3.6-27B[^4] (27B dense, d = 5120), which uses a 3:1 ratio of GDN (Gated DeltaNet, a linear attention variant)[^5] to global softmax attention layers. Qwen3.6-27B's GDN layers use 48 heads with a 128 × 128 state each, while Muse Glimmer 1.5's SWA layers use 16:1 GQA with a 2K sliding window. Even though the models are of comparable size, Qwen's GDN state stores only 1.33× fewer floats per layer. This comparison is shown in Figure 1.
+Yet in practice, the only layers linear attention has reliably replaced in today's models are short-range sliding-window softmax layers. Take two comparable ~30B dense models with a 3:1 local-to-global layer ratio: Muse Glimmer 1.5[^3], which uses local sliding-window attention (SWA), and Qwen3.6-27B[^4], which uses GDN (Gated DeltaNet, a linear attention variant)[^5]. As shown in Figure 1, Qwen's GDN state stores only 1.33× fewer floats per local layer than Muse Glimmer's 2K sliding window.
 
 {{< figure src="assets/fig1_local_layer_state.png" alt="Per-layer state size comparison between Qwen3.6-27B GDN (0.79M floats) and Muse Glimmer 1.5 SWA-2K (1.05M floats)." caption="*Figure 1: Per-layer state size of a local layer in Qwen3.6-27B vs. Muse Glimmer 1.5.*" align="center" >}}
 
@@ -28,14 +28,14 @@ Global softmax layers are still the ones carrying long-range memory, while small
 
 In order to match the performance of competitive softmax attention, that "constant" state of linear attention has to sit within roughly an order of magnitude of the KV cache it replaces in terms of size, for any given sequence length. It can in fact be shown that on dense retrieval tasks, such as MQAR[^6], the asymptotic lower bound for the number of bits needed for the memory module (be it KV cache, linear attention state, or a simple hashmap) that is sufficient to recall every association is linear relative to the sequence length[^7].
 
-On a synthetic task, like MQAR, a widely used task for evaluating linear attention layers[^8][^1], both linear and softmax attention can in fact be pushed close to the theoretical minimum of bits. In Table 1, we compare SDM[^9], a linear attention method, and MLA memory state sizes to the theoretical minimum of 4 bits per token. The task is MQAR of sequence length 8K, where 4096 different keys are paired with one of 256 possible values. The minimal memory for this is just an array of all the values, which we can just index by the key id, thus requiring $\log_2(256) = 8$ bits per token pair, or 4 bits per token. SDM uses a state of 4096 3-dimensional value vectors in INT4 per head, while MLA stores a shared 7-dimensional INT3 vector for each KV entry, with both models having 1 layer containing two attention heads.
+On a synthetic task like MQAR, a widely used benchmark for evaluating linear attention layers[^8][^1], both linear and softmax attention can in fact be pushed close to this theoretical minimum. In Table 1, we compare heavily tuned versions (mostly tuning their dimensions) of SDM[^9] (a linear attention method) and MLA on an 8K-token MQAR task with 4,096 unique keys and 256 possible values. Storing just an array of values indexed by key ID requires $\log_2(256) = 8$ bits per key-value pair, giving a theoretical floor of 4 bits per token.
 
 | Method | State (bits / tok) | vs. 4-bit theoretical min | 8K High-Load Acc |
 |---|---:|---:|---:|
 | SDM (`2×4096×3`, INT4) | **12.8** | **3.2×** | **99.6%** |
 | MLA (`latent=7`, INT3) | **22.1** | **5.5×** | **99.3%** |
 
-*Table 1: Persistent memory state size vs. the 4 bits/token theoretical minimum on 8K high-load MQAR (4,096 unique keys, 256 values).*
+*Table 1: Persistent memory state size vs. the 4 bits/token theoretical minimum on 8K high-load MQAR (4,096 unique keys, 256 values; both models have 1 layer and 2 heads).*
 
 This shows that neither linear nor softmax attention has an intrinsic compression advantage when storing and retrieving independent facts, and that both can approach the information-theoretic floor for state-size within an order of magnitude. This is also the reason why a small constant-sized state can't replace a KV cache which can grow up to many orders of magnitude larger.
 
@@ -53,7 +53,7 @@ To demonstrate this ability, I created a "low memory load" modification of MQAR:
 
 {{< figure src="assets/fig2_mqar_load.png" alt="Comparison between high-load standard MQAR (all 4,096 unique key-value pairs stay live) and low-load latest-value MQAR (128 unique keys overwrite older entries while preserving long-range recall)." caption="*Figure 3: High-load (standard) vs. low-load (latest-value) MQAR.*" align="center" >}}
 
-The difference between the performance of a simple 2-layer model with two KDA heads per layer, each with a state size of 512×128 (key dimension is 4× larger than value dimension) on the low-load variant even at 128K sequence length, where it still works perfectly, versus just 8K at high load, where the model barely passes 50% accuracy can be seen in Table 2. This shows how these architectures truly shine on tasks with high temporal compressibility.
+Table 2 compares a small 2-layer KDA model across both regimes. Under high load it barely passes 50% accuracy at 8K tokens, whereas under low load it holds near-perfect recall all the way out to 128K. This shows how these architectures truly shine on tasks with high temporal compressibility.
 
 | Task Regime | Context Length | Live Unique Keys | KDA 4× Accuracy |
 |---|---:|---:|---:|
@@ -71,9 +71,22 @@ To sum it up, we have two axes of compression: compressing along model dimension
 
 The natural question that follows is what the relationship between the number of facts that need to be remembered and the sequence length is on real agentic tasks: on the one hand the agent must remember well what has been tried so far so it can reason about future solutions, on the other hand much of the agent's context consists of messy and noisy tool call outputs, so it's plausible that there is some room for discarding.
 
-To measure this, I trained a few models, differing only by attention architecture: MHA, MLA 16× (16× smaller KV cache than MHA), KDA and SDM 9× (9× larger key dimension than KDA). The following recipe was used: each model (~340–375M parameters, 24 layers) is trained on a 500M token mix of Stack-Edu[^11] (70% of the mix, code: Python, Rust, Go, TypeScript) and Atlantic-CC-Sample[^12] (30% of the mix, web text) at 4K sequence length, then a fresh 100M token extension of the same corpus at 16K sequence length, and finally adapted on 360 DeepSWE[^13] coding-agent rollouts (~55.5M input tokens / ~28.2M assistant-only loss tokens, split 50/50 between 4K and 16K windows). Each architecture gets a short 30M/100M token LR sweep before the full run.
+To measure this, I trained four ~350M-parameter models differing only in their attention layer: MHA, MLA 16× (16× smaller KV cache than MHA), KDA, and SDM 9× (9× larger key dimension than KDA). Each model is pretrained on a code and web mix, extended to 16K context, and adapted on DeepSWE[^13] coding-agent rollouts.
 
-I then introduce a new metric by combining the ideas of AgenticBPB[^14] (bits per byte on held-out tool-call argument spans) and LongPPL[^15], by measuring the gain we receive on AgenticBPB by increasing the context window from 256 to 16K, evaluated on 200 spans across 40 held-out rollouts from 10 tasks. To produce a smooth curve showing how this metric deteriorates with stronger temporal compression, I use SnapKV[^16], a token eviction technique, and vary the amount of tokens I keep in the KV cache. I use the chunkwise online variant of SnapKV, meaning we process the incoming context in 1K-sized chunks, and after each chunk we evict tokens such that the desired percentage of tokens seen so far are kept. I separately measure this deterioration on DeepSWE rollouts, and the deterioration of a similar metric (next-token NLL gain when given the full 1K context vs. only the 5-token cue) on a custom RULER MK2[^17]-inspired task: the memory is filled with 1024 unique tokens, and we then ask the model to retrieve the token following some 5-token sequence from the first half of the context. The results are compared in Figure 4. All values are normalized by MHA's long-context gain (256 to 16K AgenticBPB on the left panel, 5 to 1024 NLL on the right).
+<details>
+<summary>Experimental setup (models, training recipe, and evaluation)</summary>
+
+- **Models:** 24 layers, ~340–375M parameters (`MHA`, `MLA 16×`, `KDA`, `SDM 9×`); each architecture gets a 30M/100M-token learning-rate sweep before the full run.
+- **Pretraining (4K seqlen):** 500M tokens of Stack-Edu[^11] (70%; Python, Rust, Go, TypeScript) and Atlantic-CC-Sample[^12] (30%, web text).
+- **Context extension (16K seqlen):** 100M fresh tokens from the above corpus.
+- **Agentic adaptation:** 360 DeepSWE[^13] GLM-5.3-Flash coding-agent rollouts (~55.5M input tokens / ~28.2M assistant-only loss tokens, split 50/50 between 4K and 16K windows).
+- **DeepSWE evaluation:** 200 held-out tool-call argument spans across 40 rollouts from 10 tasks, measuring the AgenticBPB[^14] gain from 256 to 16K context.
+- **Adversarial recall baseline:** Custom RULER MK2[^17]-inspired task with 1,024 unique tokens, measuring next-token NLL gain (full 1K context vs. 5-token cue alone) when retrieving the token following a 5-token cue from the first half of the context.
+- **Online eviction:** Chunkwise online SnapKV[^16] (1K chunks), evicting tokens after each chunk to keep the target percentage of tokens seen so far.
+
+</details>
+
+To evaluate how well each model uses long context, I combine the ideas of AgenticBPB[^14] (bits per byte on held-out tool-call argument spans) and LongPPL[^15], measuring the AgenticBPB improvement gained when expanding the context window from 256 to 16K tokens. To trace how this gain degrades under stronger temporal compression, I apply chunkwise online SnapKV[^16] token eviction at varying retention rates and compare the resulting curve on DeepSWE rollouts against an adversarial RULER MK2[^17]-inspired dense recall task in Figure 4, with all values normalized by full dense MHA's long-context gain on both plots.
 
 {{< figure src="assets/fig3_temporal_compressibility.png" alt="Online temporal compressibility comparison between MHA, MLA 16×, KDA, and SDM 9× on DeepSWE AgenticBPB (L=16K) and adversarial dense recall (L=1K)." caption="*Figure 4: Long-context gain retained under online token eviction on DeepSWE AgenticBPB vs. adversarial dense recall.*" align="center" >}}
 
@@ -91,7 +104,11 @@ The comparison makes it obvious that DeepSWE rollouts are in fact more compressi
 
 *Table 3: Absolute 256- vs. 16K-token AgenticBPB (lower is better) and persistent state size at 16K on the 200-span DeepSWE evaluation set, ordered by state size. All persistent states (KV caches and per-token recurrent states) are evaluated in BF16.*
 
-We can see that the fixed state-size attention variants actually start off stronger. One possible and partial explanation could be that their state size is actually larger than MLA at 256 sequence length. Also interesting is that MHA and MLA perform almost the same at each discard rate, also evident by the previous plot, which means MLA is pretty much a free win. Finally, it's remarkable that at matched state size all variants perform similarly: KDA outperforms MLA 16× discarding 95% of tokens using SnapKV both on BPB gain and absolute BPB, even at a smaller state size, and SDM 9× outperforms MLA 16× at 75% SnapKV eviction rate on absolute BPB, although because of its stronger baseline, it loses out on long context BPB gain.
+A few things stand out in Table 3:
+
+- **Fixed-state models start off stronger at short context (256 tokens).** One partial explanation is that their recurrent state is already larger than MLA's KV cache at 256 tokens.
+- **MLA 16× is essentially a free win.** It matches or slightly beats MHA at every discard rate (also visible in Figure 4) at 16× smaller state.
+- **At matched state size, all variants land close together.** KDA beats heavily evicted MLA (95% SnapKV) on both absolute BPB and gain despite a smaller state, and SDM 9× beats 75%-evicted MLA on absolute BPB (though its stronger 256-token baseline leaves it with a smaller 256→16K gain).
 
 The overall take is that real agentic rollouts are much more temporally compressible than dense multi-key recall, even when utilizing simple token eviction techniques. The experiment shows there is clear redundancy among the tokens in the agent's history, and raises the question whether future methods can exploit even more of that redundancy, exposing an even more favorable compression-recall curve.
 
