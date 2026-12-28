@@ -76,13 +76,15 @@ To measure this, I trained four ~350M-parameter models differing only in their a
 <details>
 <summary>Experimental setup (models, training recipe, and evaluation)</summary>
 
-- **Models:** 24 layers, ~340–375M parameters (`MHA`, `MLA 16×`, `KDA`, `SDM 9×`); each architecture gets a 30M/100M-token learning-rate sweep before the full run.
-- **Pretraining (4K seqlen):** 500M tokens of Stack-Edu[^11] (70%; Python, Rust, Go, TypeScript) and Atlantic-CC-Sample[^12] (30%, web text).
-- **Context extension (16K seqlen):** 100M fresh tokens from the above corpus.
-- **Agentic adaptation:** 360 DeepSWE[^13] GLM-5.3-Flash coding-agent rollouts (~55.5M input tokens / ~28.2M assistant-only loss tokens, split 50/50 between 4K and 16K windows).
-- **DeepSWE evaluation:** 200 held-out tool-call argument spans across 40 rollouts from 10 tasks, measuring the AgenticBPB[^14] gain from 256 to 16K context.
-- **Adversarial recall baseline:** Custom RULER MK2[^17]-inspired task with 1,024 unique tokens, measuring next-token NLL gain (full 1K context vs. 5-token cue alone) when retrieving the token following a 5-token cue from the first half of the context.
-- **Online eviction:** Chunkwise online SnapKV[^16] (1K chunks), evicting tokens after each chunk to keep the target percentage of tokens seen so far.
+- **Models:** 24 layers, ~340–375M parameters (`MHA`, `MLA 16×`, `KDA`, `SDM 9×`), each with a 30M/100M-token LR sweep before the full run.
+- **Training recipe:**
+  - *Pretraining (4K):* 500M tokens of Stack-Edu[^11] (70%; Python, Rust, Go, TypeScript) and Atlantic-CC-Sample[^12] (30%, web text).
+  - *Context extension (16K):* 100M fresh tokens from the same corpus.
+  - *Agentic adaptation:* 360 DeepSWE[^13] GLM-5.3-Flash coding-agent rollouts (~55.5M input / ~28.2M assistant-only loss tokens, 50/50 split between 4K and 16K windows).
+- **Evaluation & eviction:**
+  - *DeepSWE:* 200 held-out tool-call argument spans across 40 rollouts from 10 tasks (AgenticBPB[^14] gain from 256 to 16K context).
+  - *Adversarial recall:* Custom RULER MK2[^17]-inspired task (1,024 unique tokens), measuring next-token NLL gain (full 1K context vs. 5-token cue) when retrieving the token following a 5-token cue from the first half.
+  - *Online eviction:* Chunkwise online SnapKV[^16] (1K chunks), evicting after each chunk to keep the target share of tokens seen so far.
 
 </details>
 
