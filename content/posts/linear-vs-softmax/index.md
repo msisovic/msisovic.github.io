@@ -116,7 +116,7 @@ A few things stand out in Table 3:
 - **MLA 16× is essentially a free win.** It matches or slightly beats MHA at every discard rate (also visible in Figure 4) at 16× smaller state.
 - **At matched state size, all variants land close together.** KDA beats heavily evicted MLA (95% SnapKV) on both absolute BPB and gain despite a smaller state, and SDM 9× beats 75%-evicted MLA on absolute BPB (though its stronger 256-token baseline leaves it with a smaller 256→16K gain).
 
-The overall take is that real agentic rollouts are much more temporally compressible than dense multi-key recall, even when utilizing simple token eviction techniques. The experiment shows there is clear redundancy among the tokens in the agent's history, and raises the question whether future methods can exploit even more of that redundancy, exposing an even more favorable compression-recall curve.
+The overall take is that real agentic rollouts are much more temporally compressible than dense multi-key recall, even when utilizing simple token eviction techniques. In fact, it is my suspicion that token eviction was held back more by serving infrastructure integration trickiness than by a lack of efficiency improvements[^20]. The experiment from Figure 4 shows there is clear redundancy among the tokens in the agent's history, and raises the question whether future methods can exploit even more of that redundancy, exposing an even more favorable compression-recall curve.
 
 ## Conclusion
 
@@ -151,3 +151,4 @@ This work was done as part of the Prime Intellect research residency. I'm very t
 [^17]: Cheng-Ping Hsieh, Simeng Sun, Samuel Kriman, Shantanu Acharya, Dima Rekesh, Fei Jia, Yang Zhang, and Boris Ginsburg. *RULER: What's the Real Context Size of Your Long-Context Language Models?* (2024). [arXiv:2404.06654](https://arxiv.org/abs/2404.06654).
 [^18]: Alex L. Zhang, Tim Kraska, and Omar Khattab. *Recursive Language Models* (2025). [arXiv:2512.24601](https://arxiv.org/abs/2512.24601).
 [^19]: DeepSeek-AI. *DeepSeek-V4-Pro-0813* and *DeepSeek-V4.1-Flash-1214* `Compressor` implementation (2026). [V4 Pro `model.py`](https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-0813/blob/main/inference/model.py) · [V4.1 Flash `model.py`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/main/inference/model.py).
+[^20]: Weian Mao, Yukang Chen, Wei Huang, Shuai Yang, Luozhou Wang, and Song Han. *KV Cache Compression and Its Infra Problems* (NVIDIA Efficient AI Lab, June 2026). [NVIDIA Research Blog](https://research.nvidia.com/labs/eai/blogs/kv-cache-compression-and-its-infra-problems/).
